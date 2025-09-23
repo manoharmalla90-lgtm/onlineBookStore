@@ -5,6 +5,7 @@ import cors from "cors";
 import dotenv from "dotenv";
 import mongoose from "mongoose";
 import path from "path";
+import jwt from "jsonwebtoken";
 
 import authRouter from "./routes/auth.js";
 import itemsRouter from "./routes/items.js";
@@ -15,42 +16,29 @@ dotenv.config();
 const app = express();
 const server = http.createServer(app);
 
-// ---------------- MongoDB Connection ----------------
-mongoose
-  .connect(process.env.MONGO_URI, {
-    useNewUrlParser: true,
-    useUnifiedTopology: true,
-  })
+mongoose.connect(process.env.MONGO_URI, { useNewUrlParser: true, useUnifiedTopology: true })
   .then(() => console.log("✅ MongoDB connected"))
-  .catch((err) => console.error("❌ MongoDB connection error:", err));
+  .catch(err => console.error("❌ MongoDB connection error:", err));
 
-// ---------------- CORS Setup ----------------
 const allowedOrigins = [
   "http://localhost:5173",
   "http://127.0.0.1:5173",
-  process.env.FRONTEND_URL, // ✅ dynamic for deployed frontend
+  process.env.FRONTEND_URL,
 ];
 
-app.use(
-  cors({
-    origin: function (origin, callback) {
-      if (!origin) return callback(null, true); // allow Postman or mobile apps
-      if (!allowedOrigins.includes(origin)) {
-        console.warn("⚠️  Blocked CORS request from:", origin);
-        return callback(new Error("CORS not allowed"), false);
-      }
-      return callback(null, true);
-    },
-    credentials: true,
-  })
-);
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true);
+    if (!allowedOrigins.includes(origin)) return callback(new Error("CORS not allowed"), false);
+    return callback(null, true);
+  },
+  credentials: true,
+}));
 
-// ---------------- Middleware ----------------
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use("/uploads", express.static(path.join(path.resolve(), "uploads")));
 
-// ---------------- Socket.IO ----------------
 const io = new Server(server, {
   cors: {
     origin: allowedOrigins,
@@ -59,34 +47,40 @@ const io = new Server(server, {
   },
 });
 
-io.on("connection", (socket) => {
-  console.log("✅ Socket connected:", socket.id);
+// JWT authentication middleware for socket connections
+io.use((socket, next) => {
+  const token = socket.handshake.auth.token;
+  if (!token) return next(new Error("Authentication error: token missing"));
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    socket.userId = decoded.id; // Attach userId
+    next();
+  } catch {
+    next(new Error("Authentication error: invalid token"));
+  }
+});
 
-  // Join personal room
-  socket.on("join", (userId) => {
-    if (!userId) return;
-    socket.join(userId);
-    console.log(`📌 User ${userId} joined room ${userId}`);
-  });
+io.on("connection", socket => {
+  console.log("✅ Socket connected:", socket.id);
+  socket.join(socket.userId);
+  console.log(`📌 User ${socket.userId} joined room ${socket.userId}`);
 
   socket.on("disconnect", () => {
     console.log("❌ Socket disconnected:", socket.id);
   });
 });
 
-// ---------------- API Routes ----------------
 app.use("/api/auth", authRouter);
 app.use("/api/items", itemsRouter);
-app.use("/api/messages", messageRoutes(io)); // pass io to message routes
+app.use("/api/messages", messageRoutes(io));
 
-// ---------------- Test Route ----------------
 app.get("/", (req, res) => {
   res.send("🚀 Server is running!");
 });
 
-// ---------------- Start Server ----------------
 const PORT = process.env.PORT || 5000;
-const HOST = process.env.HOST || "0.0.0.0"; // ✅ allows external access
-server.listen(PORT, HOST, () =>
-  console.log(`🚀 Server running at http://${HOST}:${PORT}`)
-);
+const HOST = process.env.HOST || "0.0.0.0";
+
+server.listen(PORT, HOST, () => {
+  console.log(`🚀 Server running at http://${HOST}:${PORT}`);
+});
