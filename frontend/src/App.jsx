@@ -1,19 +1,38 @@
 import React from "react";
 import { Routes, Route } from "react-router-dom";
-import ProtectedRoute from "./components/ProtectedRoute";
+import Navbar from "./components/Navbar";
+import Login from "./pages/Login";
+import Register from "./pages/Register";
+import Dashboard from "./pages/Dashboard";
 import ChatRoom from "./pages/ChatRoom";
 import SellerChatRoom from "./pages/SellerChatRoom";
-// other imports ...
+import SellItem from "./pages/SellItem"; 
+import ProtectedRoute from "./components/ProtectedRoute"; 
+import ItemsList from "./pages/ItemsList";
 
 const App = () => {
   return (
     <>
-      {/* Your Navbar component here if any */}
+      {/* ✅ Global Navbar */}
+      <Navbar />
 
+      {/* ✅ Routes */}
       <Routes>
-        {/* Other routes */}
-        
-        {/* Buyer chat */}
+        {/* Public Routes */}
+        <Route path="/" element={<ItemsList />} />           {/* ✅ Home → ItemsList */}
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        <Route path="/marketplace" element={<ItemsList />} />
+
+        {/* Protected Routes */}
+        <Route
+          path="/dashboard"
+          element={
+            <ProtectedRoute>
+              <Dashboard />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/chat"
           element={
@@ -22,18 +41,15 @@ const App = () => {
             </ProtectedRoute>
           }
         />
-
-        {/* Seller chat dashboard */}
+        <Route path="/seller-chat" element={<ProtectedRoute><SellerChatRoom /></ProtectedRoute>} />
         <Route
-          path="/seller-chat"
+          path="/sell"
           element={
             <ProtectedRoute>
-              <SellerChatRoom />
+              <SellItem />
             </ProtectedRoute>
           }
         />
-
-        {/* Add other routes like login, products, etc. */}
       </Routes>
     </>
   );

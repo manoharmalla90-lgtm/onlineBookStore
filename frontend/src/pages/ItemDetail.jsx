@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, Link } from "react-router-dom";
 import axios from "../api/axios";
 
-const ItemDetails = () => {
+const ItemDetail = () => {
   const { id } = useParams();
   const [item, setItem] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -38,12 +38,18 @@ const ItemDetails = () => {
       )}
       <h2 className="text-2xl font-bold mb-2">{item.title}</h2>
       <p className="text-gray-700 mb-2">{item.description}</p>
-      <p className="text-gray-500">
-        {item.category} · {item.condition}
-      </p>
+      <p className="text-gray-500">{item.category} · {item.condition}</p>
       <p className="text-blue-600 font-bold text-xl mt-3">₹{item.price}</p>
+
+      {/* Chat Link */}
+      <Link
+        to={`/chat?seller=${item.seller}&product=${item._id}`}
+        className="mt-4 inline-block bg-blue-600 text-white px-4 py-2 rounded"
+      >
+        Chat with Seller
+      </Link>
     </div>
   );
 };
 
-export default ItemDetails;
+export default ItemDetail;

@@ -9,7 +9,9 @@ import jwt from "jsonwebtoken";
 
 import authRouter from "./routes/auth.js";
 import itemsRouter from "./routes/items.js";
-import messageRoutes from "./routes/messages.js"; // function that takes io
+import messageRoutes from "./routes/messages.js"; // REST API
+import Conversation from "./models/Conversation.js";
+import Message from "./models/Message.js";
 
 dotenv.config();
 
@@ -44,16 +46,16 @@ const io = new Server(server, {
     origin: allowedOrigins,
     methods: ["GET", "POST"],
     credentials: true,
-  },
+  }
 });
 
-// JWT authentication middleware for socket connections
+// JWT authentication for Socket.IO
 io.use((socket, next) => {
   const token = socket.handshake.auth.token;
   if (!token) return next(new Error("Authentication error: token missing"));
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    socket.userId = decoded.id; // Attach userId
+    socket.userId = decoded.id;
     next();
   } catch {
     next(new Error("Authentication error: invalid token"));
@@ -63,13 +65,58 @@ io.use((socket, next) => {
 io.on("connection", socket => {
   console.log("✅ Socket connected:", socket.id);
   socket.join(socket.userId);
-  console.log(`📌 User ${socket.userId} joined room ${socket.userId}`);
+
+  // Join conversation room for real-time updates
+  socket.on("joinConversation", (conversationId) => {
+    if (conversationId) {
+      socket.join(`conv:${conversationId}`);
+    }
+  });
+
+  // Real-time message sending
+  socket.on("sendMessage", async ({ receiver, productId, content, conversationId }) => {
+    try {
+      const buyer = socket.userId;
+      const seller = receiver;
+
+      // Find or create conversation by buyer/seller/product
+      let conversation = conversationId
+        ? await Conversation.findById(conversationId)
+        : await Conversation.findOne({ buyer, seller, product: productId });
+      if (!conversation) {
+        conversation = await Conversation.create({ buyer, seller, product: productId });
+      }
+
+      const message = new Message({
+        sender: buyer,
+        receiver: seller,
+        content,
+        conversation: conversation._id,
+      });
+      await message.save();
+
+      const populatedMessage = await message
+        .populate([
+          { path: "sender", select: "username email _id" },
+          { path: "receiver", select: "username email _id" },
+          { path: "conversation" }
+        ]);
+
+      io.to(seller.toString()).emit("receiveMessage", populatedMessage);
+      io.to(buyer.toString()).emit("receiveMessage", populatedMessage);
+      io.to(`conv:${conversation._id.toString()}`).emit("receiveMessage", populatedMessage);
+    } catch (err) {
+      console.error("Socket message error:", err);
+      socket.emit("messageError", { message: "Failed to send message" });
+    }
+  });
 
   socket.on("disconnect", () => {
     console.log("❌ Socket disconnected:", socket.id);
   });
 });
 
+// REST API routes
 app.use("/api/auth", authRouter);
 app.use("/api/items", itemsRouter);
 app.use("/api/messages", messageRoutes(io));
